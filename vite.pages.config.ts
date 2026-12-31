@@ -3,7 +3,7 @@ import { defineConfig } from "vite";
 import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
-/** Static build for GitHub Pages. Relative base, images inlined so the site is just text files. */
+/** Static build for GitHub Pages. Relative base; art and audio stay separate files so the game code loads first. */
 export default defineConfig({
   base: "./",
   publicDir: false,
@@ -16,10 +16,7 @@ export default defineConfig({
   build: {
     outDir: "docs",
     emptyOutDir: true,
-    assetsInlineLimit: (filePath, content) => {
-      if (filePath.endsWith(".wav")) return false;
-      return content.length < 8_000_000;
-    },
+    chunkSizeWarningLimit: 1200,
     rollupOptions: {
       input: fileURLToPath(new URL("./pages.html", import.meta.url)),
     },
