@@ -217,13 +217,15 @@ void main() {`,
 { vec2 q = vec2(abs(vObj.x), vObj.z) + vec2(3.1, 7.7);
   float n = camoNoise(q * vec2(9.0, 5.5)) * 0.62 + camoNoise(floor(q * 38.0) / 38.0 * 21.0) * 0.38;
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.26, 0.27, 0.31), smoothstep(0.54, 0.57, n)); }`,
-      );
+      )
+      // Highlights stop short of the bloom threshold: no glow around the ship.
+      .replace("#include <opaque_fragment>", "outgoingLight = min(outgoingLight, vec3(0.95));\n#include <opaque_fragment>");
   };
   m.customProgramCacheKey = () => "ships-hero";
   return m;
 }
-function light() {
-  const m = glow("#ffffff", 1);
+function light(k = 1) {
+  const m = glow("#ffffff", k);
   m.vertexColors = true;
   return m;
 }
@@ -337,10 +339,12 @@ const pods = (level: number, kind: string, src: (() => Geo)[]) => once(`pods-${k
 export function createPlayer(): ShipModel {
   const { group, body, flash } = shell();
   const metal = heroHull(flash);
-  const lamp = light();
+  // Plain painted lights: the hero does not bloom.
+  const lamp = light(0.3);
   mount(body, once("player", playerHull), metal);
   mount(body, once("player-glow", playerGlow), lamp);
   const fire = haze();
+  fire.color.setScalar(0.4);
   const jets = mount(body, once("player-jet", () => join([
     ...[-0.37, 0.37].flatMap((x) => [plume(x, 0.05, 0, 0.15, 1.2, "#1e8dff", 1.0), plume(x, 0.07, 0, 0.06, 0.75, ICE, 1.9)]),
   ])), fire);

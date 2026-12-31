@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { box, cyl, facet, flank, merge, part, rng, rough, Stage, type Inst, type Look, type WorldOpts } from "./common";
+import { cyl, facet, flank, lid, merge, part, rng, rough, shed, Stage, type Inst, type Look, type WorldOpts } from "./common";
 
 const look: Look = {
   light: { sun: "#c8f4ff", sunI: 2.3, dir: [-4, 16, -6], sky: "#6fc6d8", ground: "#062030", hemiI: 0.9 },
@@ -60,10 +60,8 @@ col += vec3(.02, .24, .30) * seam * (.5 + .25 * sin(uT * .5 + p.y * .1047198));
   });
 
   // Armoured cables. A straight tube, bent along a looping path in the vertex shader.
-  const long = 100, segs = o.low ? 110 : 190;
-  const tube = cyl(1, 1, long, o.low ? 8 : 12, true);
-  tube.dispose();
-  const cable = new THREE.CylinderGeometry(1, 1, long, o.low ? 8 : 12, segs, true);
+  const long = 100, segs = 125;
+  const cable = new THREE.CylinderGeometry(1, 1, long, 8, segs, true);
   cable.rotateX(Math.PI / 2);
   cable.translate(0, 0, 18 - long / 2);
   const paths: Inst[] = [
@@ -80,8 +78,9 @@ col += vec3(.02, .24, .30) * seam * (.5 + .25 * sin(uT * .5 + p.y * .1047198));
     period: 480,
     vpars: `float bend(float z, vec4 I){ return sin(z * TAU / 160. + I.x) * I.z + sin(z * TAU / 60. + I.x * 2.3) * I.z * .28; }`,
     v: /* glsl */ `
-float zz = position.z, u = zz - uScroll;
+float zz = position.z + mod(uScroll, ${(long / segs).toFixed(3)}), u = zz - uScroll;
 float rb = I.y * (1. + .16 * smoothstep(.36, .40, abs(fract(u / 15.) - .5)));
+// segments ride with the scroll, so clamps don't shimmer on the coarse mesh
 vec2 c = vec2(org.x + bend(u, I), org.y + sin(u * TAU / 80. + I.x) * .8);
 wp = vec3(c.x + position.x * rb, c.y + position.y * rb, zz);
 nn = normalize(vec3(position.x, position.y, -position.x * (bend(u + .5, I) - bend(u - .5, I))));
@@ -111,8 +110,8 @@ emi += vec3(.18, .95, .85) * slot * (.12 + 2.6 * pulse) + vec3(.03, .30, .28) * 
 
   // Hydrothermal chimneys: knobbly stacks with a pale lip.
   const stack = (x: number, z: number, h: number, w: number) => {
-    const g = rough(new THREE.CylinderGeometry(w * 0.55, w, h, 9, 5, true), 0.38 * w, h);
-    return [part(facet(g), "#2b4247", [x, h / 2, z], [0.06, h, 0.05]), part(cyl(w * 0.42, w * 0.42, 0.1, 9), "#bff5dc", [x, h - 0.25, z], [0, 0, 0], 1, 0.28), part(rough(new THREE.TorusGeometry(w * 0.55, w * 0.16, 5, 9), 0.1), "#6d8f86", [x, h, z], [Math.PI / 2, 0, 0])];
+    const g = rough(new THREE.CylinderGeometry(w * 0.55, w, h, 7, 3, true), 0.38 * w, h);
+    return [part(facet(g), "#2b4247", [x, h / 2, z], [0.06, h, 0.05]), part(lid(w * 0.42, 7), "#bff5dc", [x, h - 0.25, z], [0, 0, 0], 1, 0.28), part(rough(new THREE.TorusGeometry(w * 0.55, w * 0.16, 4, 7), 0.1), "#6d8f86", [x, h, z], [Math.PI / 2, 0, 0])];
   };
   const vent = merge([...stack(0, 0, 9, 1.4), ...stack(2, 0.8, 6.2, 1.05), ...stack(-1.7, 1.2, 4.6, 0.95), ...stack(0.4, 2, 3, 0.8)]);
   const seat = `wp.y += ${"H(vec2(org.x, org.z - uScroll))"} - 31.;`;
@@ -126,7 +125,7 @@ emi += vec3(.18, .95, .85) * slot * (.12 + 2.6 * pulse) + vec3(.03, .30, .28) * 
   const branch: THREE.BufferGeometry[] = [];
   const grow = (p: THREE.Vector3, d: THREE.Vector3, len: number, w: number, depth: number) => {
     const q = p.clone().addScaledVector(d, len);
-    const g = new THREE.CylinderGeometry(w * 0.7, w, len, 5, 1, depth < 2);
+    const g = new THREE.CylinderGeometry(w * 0.7, w, len, 5 - (2 - depth), 1, true);
     const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
     const e = new THREE.Euler().setFromQuaternion(quat);
     const mid = p.clone().add(q).multiplyScalar(0.5);
@@ -143,7 +142,7 @@ emi += vec3(.18, .95, .85) * slot * (.12 + 2.6 * pulse) + vec3(.03, .30, .28) * 
     const s = 0.95 - i * 0.24;
     return part(facet(rough(new THREE.IcosahedronGeometry(1, 1), 0.13, i)), ["#5d4478", "#8a5a86", "#4d7a72"][i], [1.9 + (i % 2) * 1.1, 0.25, 0.5 - i * 0.95], [0, i, 0], [s, s * 0.62, s]);
   });
-  const coral = merge([...branch, ...domes]);
+  const coral = shed(merge([...branch, ...domes]));
   S.props(coral, flank(r, o.low ? 26 : 60, 120, 8, 14, 62, 0.42).map(({ x, z }) => ({ p: [x, 0, z], r: [0, r() * 6, 0], s: 0.7 + r() * 0.9, i: [r(), r(), 0, 0] })), {
     period: 120, vpars: H,
     v: `${seat} wp.x += sin(uT * .9 + org.x + org.z * 0. + I.x * 6.) * .06 * position.y;`,
@@ -151,7 +150,7 @@ emi += vec3(.18, .95, .85) * slot * (.12 + 2.6 * pulse) + vec3(.03, .30, .28) * 
   });
 
   // Leviathans cruising in mid-water: near-black, just a sheen of light on the back.
-  const N1 = 26, N2 = 10;
+  const N1 = 16, N2 = 8;
   const body = new THREE.PlaneGeometry(1, 1, N2, N1);
   const pos = body.attributes.position;
   for (let i = 0; i < pos.count; i++) {
@@ -195,7 +194,8 @@ emi += vec3(.10, .26, .28) * caustic(vW.xz) * max(n.y, 0.) * .3 + vec3(.02, .10,
   });
 
   // Bubble columns off the vents: big, soft, only out at the sides.
-  const bub = new THREE.IcosahedronGeometry(1, 1);
+  const bub = new THREE.IcosahedronGeometry(1, 0);
+  bub.setAttribute("normal", bub.attributes.position.clone()); // smooth, or the fresnel rim breaks up
   const cols = flank(r, 10, 120, 10, 14, 55, 0.4);
   S.props(bub, Array.from({ length: o.low ? 40 : 90 }, (_, i) => {
     const c = cols[i % cols.length];

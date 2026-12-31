@@ -20,8 +20,15 @@ export type BossModel = {
   group: THREE.Group;
   flash: { value: number };
   update(dt: number, t: number, s: BossState): void;
+  /** How many pieces have come off. */
+  broken: number;
+  /** Tear the next piece off; it falls on its own from then on. Returns the wound (follows the boss) or null. */
+  sever(): THREE.Object3D | null;
+  /** Pieces still in the air. */
+  loose: Loose[];
   dispose(): void;
 };
+export type Loose = { obj: THREE.Object3D; vel: THREE.Vector3; spin: THREE.Vector3; life: number };
 
 type V3 = [number, number, number];
 type P2 = [number, number];
@@ -218,7 +225,9 @@ if (uPanels > 0.0) {`,
 
 type Part = { outer: THREE.Group; rest: V3; drift: V3 };
 type Spec = { pos?: V3; drift?: V3; skin?: Skin; glow?: Geo[]; hot?: Geo[]; aura?: Geo; ice?: Skin; parent?: THREE.Object3D };
-type Batch = { n: number; meshes: THREE.InstancedMesh[] };
+type Batch = { n: number; meshes: THREE.InstancedMesh[]; gone: Set<number> };
+/** One stage of battle damage: what falls off, and where the stump is (root space). */
+type Break = { at: V3; parts?: THREE.Group[]; from?: [Batch, number[]][] };
 
 const _m = new THREE.Matrix4();
 const _p = new THREE.Vector3();
@@ -240,6 +249,10 @@ class Rig {
   parts: Part[] = [];
   geos = new Set<Geo>();
   batches: THREE.InstancedMesh[] = [];
+  /** Battle damage in order; set by each boss. */
+  breaks: Break[] = [];
+  loose: Loose[] = [];
+  private debris: THREE.InstancedMesh[] = [];
   /** Smoothed state. */
   p = 0;
   c = 0;
@@ -305,12 +318,13 @@ class Rig {
     if (o.hot) add(bake(o.hot), this.hotMat);
     if (o.ice && this.iceMat) add(skinGeo(o.ice, 0.2), this.iceMat, 1);
     if (o.aura) add(o.aura, this.auraMat, 2);
-    return { n, meshes };
+    return { n, meshes, gone: new Set() };
   }
   /** Euler order is YXZ: ry = heading, rx = pitch, rz = roll. */
   put(b: Batch, i: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) {
     _e.set(rx, ry, rz);
     _m.compose(_p.set(x, y, z), _q.setFromEuler(_e), _s.set(sx, sy, sz));
+    if (b.gone.has(i)) _m.makeScale(0, 0, 0);
     for (const m of b.meshes) m.setMatrixAt(i, _m);
   }
   /** Stretch instance i (unit length along +Z) between two points. */
@@ -354,25 +368,96 @@ class Rig {
       a.outer.rotation.set(a.drift[2] * 0.22 * this.dk, a.drift[0] * 0.16 * this.dk, -a.drift[0] * 0.3 * this.dk);
     }
   }
+  /** Hand a piece over to free fall, thrown away from the hull. */
+  private toss(obj: THREE.Object3D, from: V3) {
+    const side = Math.sign(from[0]) || 1;
+    this.loose.push({
+      obj,
+      vel: new THREE.Vector3(side * (2.6 + Math.random() * 1.6), 5.5 + Math.random() * 1.5, (from[2] < 0 ? -1 : 1) * 1.2),
+      spin: new THREE.Vector3(Math.random() * 1.6 - 0.8, Math.random() * 1.2 - 0.6, -side * (1.3 + Math.random())),
+      life: 4,
+    });
+  }
+  sever(): THREE.Object3D | null {
+    const b = this.breaks[this.model_.broken];
+    const world = this.group.parent;
+    if (!b || !world) return null;
+    this.model_.broken += 1;
+    this.group.updateWorldMatrix(true, true);
+    const centre = new THREE.Vector3(...b.at).applyMatrix4(this.root.matrixWorld);
+    const hold = new THREE.Group();
+    hold.position.copy(centre);
+    world.add(hold);
+    hold.updateWorldMatrix(true, false);
+    for (const inner of b.parts ?? []) {
+      const outer = inner.parent!;
+      this.parts = this.parts.filter((p) => p.outer !== outer);
+      hold.attach(outer);
+    }
+    const inv = hold.matrixWorld.clone().invert();
+    for (const [batch, ids] of b.from ?? []) {
+      for (const src of batch.meshes) {
+        const m = new THREE.InstancedMesh(src.geometry, src.material, ids.length);
+        m.frustumCulled = false;
+        m.renderOrder = src.renderOrder;
+        ids.forEach((id, k) => {
+          src.getMatrixAt(id, _m);
+          m.setMatrixAt(k, _m.premultiply(src.matrixWorld).premultiply(inv));
+        });
+        hold.add(m);
+        this.debris.push(m);
+      }
+      for (const id of ids) batch.gone.add(id);
+    }
+    // Spin about the piece's own middle, not the joint it hung from.
+    const mid = new THREE.Box3().setFromObject(hold).getCenter(new THREE.Vector3());
+    const shift = mid.sub(centre);
+    hold.position.add(shift);
+    for (const c of hold.children) c.position.sub(shift);
+    this.toss(hold, b.at);
+    const wound = new THREE.Object3D();
+    wound.position.set(...b.at);
+    this.root.add(wound);
+    return wound;
+  }
+  private fall(dt: number) {
+    for (const l of this.loose) {
+      if (l.life <= 0) continue;
+      l.life -= dt;
+      l.vel.y -= 13 * dt;
+      l.obj.position.addScaledVector(l.vel, dt);
+      l.obj.rotation.x += l.spin.x * dt;
+      l.obj.rotation.y += l.spin.y * dt;
+      l.obj.rotation.z += l.spin.z * dt;
+      if (l.life <= 0) l.obj.removeFromParent();
+    }
+  }
+  private model_!: BossModel;
   end() {
     for (const b of this.batches) b.instanceMatrix.needsUpdate = true;
   }
   model(update: (dt: number, t: number, s: BossState) => void): BossModel {
-    return {
+    return (this.model_ = {
+      broken: 0,
+      loose: this.loose,
+      sever: () => this.sever(),
       group: this.group,
       flash: this.flash,
       update: (dt, t, s) => {
         this.begin(dt, t, s);
         update(dt, t, s);
         this.end();
+        this.fall(dt);
       },
       dispose: () => {
         this.geos.forEach((g) => g.dispose());
         this.batches.forEach((b) => b.dispose());
         for (const m of [this.hullMat, this.glowMat, this.hotMat, this.auraMat, this.iceMat]) m?.dispose();
+        for (const m of this.debris) m.dispose();
+        for (const l of this.loose) l.obj.removeFromParent();
         this.group.removeFromParent();
       },
-    };
+    });
   }
 }
 
@@ -463,6 +548,12 @@ function sandCrawler(): BossModel {
   const e = eye(0.92, I, K, 1.35);
   const core = r.part({ pos: [0, 0, 0], drift: [0, 1.6, 0], skin: e.skin, glow: e.ring, hot: e.pupil, aura: mergeAura(halo(2.6, 1.75), halo(3.4, 0.9, 0.8)) });
 
+  const tread = (k: number) => Array.from({ length: LINKS }, (_, i) => k * LINKS + i);
+  r.breaks = [
+    { at: [2.7, 0.3, 1.2], from: [[pods, [0]], [links, tread(0)], [saws, [0]]] },
+    { at: [-1.4, 0.8, -2], from: [[shellL, [1, 2, 3]]] },
+    { at: [-2.7, 0.3, 1.2], from: [[pods, [1]], [links, tread(1)], [saws, [1]]] },
+  ];
   let run = 0;
   let spin = 0;
   return r.model((dt, t) => {
@@ -576,6 +667,11 @@ function cableLeviathan(): BossModel {
   const e = eye(1.25, I, K, 0.95, 16);
   const orb = r.part({ drift: [0, 1.8, 0.4], skin: e.skin, glow: [...e.ring, ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => at(slab(0.05, 0.3, 0.05, 0.01, 0), [Math.sin(i * PI / 6) * 0.78, 1.24, Math.cos(i * PI / 6) * 0.78], [0, i * PI / 6, 0]))], hot: e.pupil, aura: mergeAura(halo(3.0, 1.5), halo(3.8, 0.4, 0.7)) });
 
+  r.breaks = [
+    { at: [1.6, 0, 0.9], from: [[link, [0, 2].flatMap((a) => Array.from({ length: N }, (_, i) => a * N + i))], [tip, [0, 2]]] },
+    { at: [-2, 0.6, -0.4], parts: [lidL] },
+    { at: [0.3, 0.1, -2.4], from: [[link, [5, 6, 7].flatMap((a) => Array.from({ length: N }, (_, i) => a * N + i))], [tip, [5, 6, 7]], [tail, [4, 5, 6, 7, 8, 9]]] },
+  ];
   return r.model((_dt, t) => {
     const open = r.p * 0.42 + r.c * 0.14;
     lidR.position.set(open * 0.9, open * 0.6, 0);
@@ -702,6 +798,11 @@ function siegeSpider(): BossModel {
   const e = eye(0.82, I, K, 1.25);
   const core = r.part({ drift: [0, 1.8, 0], skin: e.skin, glow: e.ring, hot: e.pupil, aura: mergeAura(halo(1.9, 1.6), halo(3.4, 0.5, 0.8)) });
 
+  r.breaks = [
+    { at: [1.6, 0.5, 0.9], from: [[thigh, [0]], [shin, [0]]] },
+    { at: [-1.5, 0.7, 0.2], parts: [plL], from: [[thigh, [3]], [shin, [3]], [barrel, [1]], [muzzle, [1]]] },
+    { at: [1.5, 0.6, -1.4], parts: [elR], from: [[thigh, [4, 6]], [shin, [4, 6]]] },
+  ];
   let gait = 0;
   return r.model((dt, t, s) => {
     gait += dt * (2.4 + Math.min(3, Math.abs(s.vx) * 0.025) + r.p * 0.8);
@@ -847,6 +948,11 @@ function glacierMantis(): BossModel {
   const e = eye(0.72, I, K, 1.02, 10);
   const core = r.part({ drift: [0, 1.7, 0], skin: e.skin, glow: e.ring, hot: e.pupil, aura: mergeAura(halo(1.7, 1.3), halo(3.6, 0.1, 0.9)) });
 
+  r.breaks = [
+    { at: [-0.7, 0.5, -0.9], parts: [wL, paL] },
+    { at: [1.5, 0.8, 0.2], parts: [armR] },
+    { at: [1, 0.5, -1.2], parts: [wR, paR], from: [[legs, [0, 1, 4, 5]]] },
+  ];
   let slash = 0;
   return r.model((dt, t) => {
     slash += (r.f - slash) * Math.min(1, dt * 26);
@@ -955,6 +1061,11 @@ function canopyMirage(): BossModel {
   const e = eye(0.72, I, K, 1.3, 8);
   const core = r.part({ drift: [0, 2.2, 0], skin: e.skin, glow: e.ring, hot: e.pupil, aura: mergeAura(halo(2.6, 1.7), halo(4.4, -0.2, 0.7)) });
 
+  r.breaks = [
+    { at: [1.5, 0.3, 0.3], from: [[outer, [2]], [L1, [1, 2]], [L2, [2]]] },
+    { at: [-1.5, 0.3, 0.3], from: [[outer, [5, 6]], [L1, [5, 6]], [L2, [6]], [mirrors, [0, 2, 4]]] },
+    { at: [0.4, 0.4, 1.4], from: [[outer, [0, 7]], [L1, [0, 7]], [L2, [0]], [L3, [0, 5]]] },
+  ];
   let orbit = 0;
   const lay = (b: Batch, t: number, off: number, y: number, r0: number, pitch: number, sc: number, id: number, bias: number) => {
     for (let i = 0; i < b.n; i++) {
@@ -1108,6 +1219,11 @@ function chaosQueen(): BossModel {
   const heart = r.part({ pos: [0, 1.32, 0], drift: [0, 1.5, 0], hot: [at(new THREE.SphereGeometry(0.32, 20, 12), [0, 0, 0], [0, 0, 0], [1, 0.6, 1]), at(torus(0.6, 0.06, 32, 5), [0, -0.1, 0])] });
   const flare = r.part({ aura: mergeAura(halo(3.4, 0.75, 1.2), halo(1.7, 1.75, 1.1), halo(6.2, 0.2, 0.6), ...rays) });
 
+  r.breaks = [
+    { at: [4.2, 0.2, -0.6], parts: [maR], from: [[lance, [0, 2, 4]]] },
+    { at: [-0.9, 1.2, 1.9], parts: [mL] },
+    { at: [-3.2, 0.5, -1], parts: [maL, crown], from: [[lance, [1, 3, 5]]] },
+  ];
   let a1 = 0;
   let a2 = 0;
   const m = r.model((dt, t) => {

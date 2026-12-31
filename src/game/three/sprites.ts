@@ -19,6 +19,7 @@ export const Shape = {
   beam: 10,
   cross: 11,
   curtain: 12,
+  slug: 13,
 } as const;
 
 const VERT = /* glsl */ `
@@ -33,7 +34,7 @@ void main() {
   vAspect = aSize.y / max(aSize.x, 0.001);
   float c = cos(aPos.w), s = sin(aPos.w);
   vec2 q = position.xy * aSize.xy;
-  bool flat_ = aSize.z > 7.5 && abs(aSize.z - 11.0) > 0.5;
+  bool flat_ = aSize.z > 7.5 && aSize.z < 12.5 && abs(aSize.z - 11.0) > 0.5;
   vec4 mv = modelViewMatrix * vec4(aPos.xyz + (flat_ ? vec3(q.x, 0.0, -q.y) : vec3(0.0)), 1.0);
   if (!flat_) mv.xy += vec2(q.x * c - q.y * s, q.x * s + q.y * c);
   gl_Position = projectionMatrix * mv;
@@ -92,6 +93,10 @@ void main() {
     col = mix(col, vec3(1.25, 1.0, 0.8), smoothstep(0.24, 0.1, x)); }
   else if (k == 12) { // out-of-bounds shade; inner edge is at vUv.x = -1
     float e = (vUv.x + 1.0) * 0.5; a = 0.34 + 0.5 * smoothstep(0.004, 0.0, e); col = mix(vec3(0.0), col, smoothstep(0.004, 0.002, e)); }
+  else if (k == 13) { // player round: solid, hard-edged, dark rim, never bright enough to bloom
+    vec2 p = vec2(vUv.x, vUv.y * vAspect); p.y -= clamp(p.y, -vAspect + 1.0, vAspect - 1.0);
+    float r = length(p); a = smoothstep(1.0, 0.86, r); add = 0.0;
+    col = mix(col, vec3(0.02, 0.05, 0.1), smoothstep(0.6, 0.74, r)); col = mix(col, vec3(0.92), smoothstep(0.42, 0.3, r)); }
   else { a = max(smoothstep(0.12, 0.0, abs(vUv.x)) , smoothstep(0.12, 0.0, abs(vUv.y))) * pow(max(0.0, 1.0 - d), 1.4); }
   a *= vColor.a;
   if (a < 0.004) discard;

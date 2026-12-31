@@ -87,6 +87,7 @@ export class View {
   private pickModels: { kind: PickKind; model: ShipModel }[] = [];
   private boss: BossModel | null = null;
   private bossForm = -1;
+  private wounds: THREE.Object3D[] = [];
   private bossState: BossState = { ratio: 1, phase: 0, fire: 0, charge: 0, dying: 0, vx: 0 };
 
   private parts: Particle[] = [];
@@ -356,11 +357,9 @@ export class View {
     const z = "y" in fx ? toZ(fx.y) : 0;
     switch (fx.type) {
       case "shot":
-        this.puff({ x, z, life: 0.05, size: 1.1 + fx.power * 0.22, r: 0.05, g: 0.5, b: 0.8, a: 0.5 });
-        break;
+        break; // no muzzle glow
       case "hit":
-        this.puff({ x, z, life: 0.1, size: fx.boss ? 1.5 : 1.2, r: 0.1, g: 0.6, b: 0.9, y: fx.boss ? 2 : 0.6 });
-        this.sparks(x, z, 2, 8, 0.1, 0.8, 1.2, 0.12);
+        this.sparks(x, z, 2, 8, 0.1, 0.5, 0.75, 0.12);
         break;
       case "kill":
         this.explode(x, z, { mite: 0.6, drone: 0.85, swooper: 1.05, mine: 1.7, lancer: 1.45, turret: 1.7 }[fx.kind]);
@@ -452,6 +451,7 @@ export class View {
     this.boss.dispose();
     this.boss = null;
     this.bossForm = -1;
+    this.wounds.length = 0;
   }
 
   /* --------------------------------------------------------------------- frame */
@@ -549,7 +549,7 @@ export class View {
     // The true hitbox. Always visible, bigger emphasis in focus.
     const hb = sim.focus ? 0.62 : 0.4;
     // Drawn at bullet height: under the tilt, any other height would show it off its real spot.
-    this.over.add(x, 0.5, z, 0, hb, hb, Shape.orb, 0.2, 1.4, 1.8, 0.95, 0);
+    this.over.add(x, 0.5, z, 0, hb * 0.8, hb * 0.8, Shape.slug, 0.1, 0.7, 0.9, 1, 0);
     if (sim.focus) this.over.add(x, 0.5, z, t * 2, 2.5, 2.5, Shape.ring, 0.3, 1.2, 1.5, 0.7, 1, 0.1);
     if (sim.hack > 0) {
       const grow = Math.min(1, (HACK_TIME - sim.hack) * 6) * Math.min(1, sim.hack * 4);
@@ -627,6 +627,17 @@ export class View {
     m.group.visible = s.dying < 1;
     m.flash.value = b.hit > 0 ? 0.035 : b.guard > 0 ? 0.14 + 0.14 * Math.sin(t * 40) : 0;
     m.update(dt, t, s);
+    while (m.broken < b.broken) {
+      const wound = m.sever();
+      if (!wound) break;
+      this.wounds.push(wound);
+      const w = wound.getWorldPosition(this.hitPoint);
+      this.explode(w.x, w.z, 1.5);
+      this.sparks(w.x, w.z, 26, 20, 1.6, 0.8, 0.25, 0.2);
+      this.flash = Math.max(this.flash, 0.16);
+      this.shake = Math.max(this.shake, 0.7);
+    }
+    if (dt > 0) this.burn(m, dt);
     if (b.charge > 0) {
       const r = 4.5 * (1.15 - b.charge);
       this.over.add(x, 2, z, t * 4, r * 2, r * 2, Shape.ring, 1.3, 0.25, 0.08, b.charge * 0.9, 1, 0.2);
@@ -635,6 +646,24 @@ export class View {
       this.explode(x + (Math.random() - 0.5) * 7, z + (Math.random() - 0.5) * 5, 0.8 + Math.random() * 1.4);
       this.shake = Math.max(this.shake, 0.5);
     }
+  }
+
+  /** Stumps keep smoking and spitting sparks; torn pieces trail smoke on the way down. */
+  private burn(m: BossModel, dt: number) {
+    const smoke = (p: THREE.Vector3, hot: boolean, s: number) =>
+      this.puff({
+        x: p.x + (Math.random() - 0.5) * s, y: p.y + 0.6, z: p.z + (Math.random() - 0.5) * s, vx: (Math.random() - 0.5) * 1.2, vy: 1.5, vz: 2.5,
+        life: hot ? 0.3 : 0.75, size: hot ? 0.8 : 1, grow: 1.8, shape: Shape.smoke, spin: Math.random() - 0.5,
+        r: hot ? 1.3 : 0.05, g: hot ? 0.35 : 0.045, b: hot ? 0.05 : 0.06, a: hot ? 0.8 : 0.45, add: hot ? 0.7 : 0,
+      });
+    for (const w of this.wounds) {
+      if (Math.random() < dt * 11) smoke(w.getWorldPosition(this.hitPoint), Math.random() < 0.4, 0.5);
+      if (Math.random() < dt * 1.6) {
+        const p = w.getWorldPosition(this.hitPoint);
+        this.sparks(p.x, p.z, 7, 9, 1.4, 0.9, 0.4, 0.13);
+      }
+    }
+    for (const l of m.loose) if (l.life > 2.2 && Math.random() < dt * 26) smoke(l.obj.position, Math.random() < 0.5, 1.4);
   }
 
   private drawPicks(sim: Sim, dt: number, t: number) {
@@ -702,9 +731,8 @@ export class View {
       const rot = heading(b.vx, b.vy);
       if (b.homing) {
         const h = b.hacked;
-        this.over.add(x, 0.5, z, rot, 0.5, 1.7, Shape.spark, h ? 0 : 1.2, h ? 0.75 : 0.62, h ? 1.1 : 0.1, 1);
-        this.over.add(x, 0.5, z, rot, 0.34, 0.8, Shape.bolt, h ? 0 : 1.2, h ? 0.75 : 0.62, h ? 1.1 : 0.1, 1);
-      } else this.over.add(x, 0.4, z, rot, 0.3, 1.5, Shape.bolt, 0.0, 0.5, 0.85, 0.8, 0.7);
+        this.over.add(x, 0.5, z, rot, 0.36, 0.95, Shape.slug, h ? 0.05 : 0.85, h ? 0.6 : 0.5, h ? 0.75 : 0.08, 1, 0);
+      } else this.over.add(x, 0.4, z, rot, 0.26, 1.2, Shape.slug, 0.1, 0.5, 0.85, 1, 0);
     }
     for (const b of sim.eBullets) if (b.alive) this.enemyShot(b);
   }

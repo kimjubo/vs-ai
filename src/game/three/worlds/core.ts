@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { box, cyl, facet, flank, merge, part, rng, rough, Stage, type Inst, type Look, type WorldOpts } from "./common";
+import { box, cyl, facet, flank, lid, merge, part, rng, rough, shed, Stage, type Inst, type Look, type WorldOpts } from "./common";
 
 const look: Look = {
   light: { sun: "#f0ccff", sunI: 2.2, dir: [-6, 14, -7], sky: "#b48cf0", ground: "#2a0838", hemiI: 0.85 },
@@ -33,7 +33,7 @@ col += vec3(.09, .02, .16) * smoothstep(.03, .0, abs(fract(R * .055 - uT * .02) 
   const steel = "#4a4160", steelD = "#262036", brass = "#8a7aa0";
   const ringGeo = (R: number, w: number, h: number, teeth: number, gap: number) => {
     const parts: THREE.BufferGeometry[] = [];
-    const seg = o.low ? 48 : 72;
+    const seg = 48;
     for (let i = 0; i < seg; i++) {
       const a = ((i + 0.5) / seg) * Math.PI * 2;
       if ((i / seg) % (1 / gap) > (1 / gap) * 0.86) continue; // broken arcs, so rotation reads
@@ -47,7 +47,7 @@ col += vec3(.09, .02, .16) * smoothstep(.03, .0, abs(fract(R * .055 - uT * .02) 
         parts.push(put(box(w * 0.5, h * 0.7, len * 0.4), steelD, R - w * 0.6, 0.1));
       }
     }
-    return merge(parts);
+    return shed(merge(parts));
   };
   const rings: [number, number, number, number, number, number, number][] = [
     // y, radius, width, height, teeth, arcs, spin
@@ -74,7 +74,7 @@ e *= mix(1., .5, column());`,
   }
 
   // Energy pillar: two nested additive shells, brightest far below.
-  const beam = cyl(2.6, 5.5, 70, 28, true);
+  const beam = cyl(2.6, 5.5, 70, 18, true);
   S.props(beam, [{ p: [0, -84, 0], i: [0, 0, 0, 0] }, { p: [0, -84, 0], s: [0.42, 1, 0.42], i: [1, 0, 0, 0] }], {
     period: 480, add: true, order: -2,
     v: `org = vec3(0., -84., ${PIT_Z}.); wp = m * position + org;`,
@@ -97,10 +97,10 @@ vec2 circuit(vec2 p, float seed){ // line, live
 }`;
   const mod = (kind: number) => {
     const p = [part(box(9.4, 16, 9.4), steelD, [0, -8, 0]), part(box(8.6, 0.5, 8.6), steel, [0, 0.2, 0])];
-    if (kind === 0) p.push(part(box(3, 1.6, 6.4), steel, [-2, 1.1, 0]), part(box(2.2, 0.2, 5.6), "#120d1f", [-2, 1.95, 0]), ...[-2, 0, 2].map((z) => part(cyl(0.75, 0.75, 1.5, 12), brass, [2, 1, z])), ...[-2, 0, 2].map((z) => part(cyl(0.45, 0.45, 0.1, 12), "#c04cff", [2, 1.78, z], [0, 0, 0], 1, 0.3)));
-    if (kind === 1) p.push(part(cyl(3.3, 3.6, 1.4, 24), steel, [0, 0.9, 0]), part(cyl(2.4, 2.4, 0.2, 24), "#100a1c", [0, 1.6, 0]), part(new THREE.TorusGeometry(2.7, 0.12, 5, 28), "#c04cff", [0, 1.62, 0], [Math.PI / 2, 0, 0], 1, 0.4), ...[0, 1, 2, 3, 4, 5].map((i) => part(box(2.1, 0.16, 0.42), brass, [Math.cos(i * 1.047) * 1.2, 1.76, Math.sin(i * 1.047) * 1.2], [0, -i * 1.047, 0.12])));
-    if (kind === 2) p.push(...[-3, -1, 1, 3].map((x) => part(box(1, 2.4, 7.4), steel, [x, 1.3, 0])), ...[-3, -1, 1, 3].map((x) => part(box(0.18, 0.1, 6.6), "#8a48ff", [x, 2.52, 0], [0, 0, 0], 1, 0.34)), part(cyl(0.4, 0.4, 8.8, 8), brass, [0, 1.4, 3.9], [0, 0, Math.PI / 2]));
-    return merge(p);
+    if (kind === 0) p.push(part(box(3, 1.6, 6.4), steel, [-2, 1.1, 0]), part(box(2.2, 0.2, 5.6), "#120d1f", [-2, 1.95, 0]), ...[-2, 0, 2].map((z) => part(shed(cyl(0.75, 0.75, 1.5, 8)), brass, [2, 1, z])), ...[-2, 0, 2].map((z) => part(lid(0.45, 8), "#c04cff", [2, 1.78, z], [0, 0, 0], 1, 0.3)));
+    if (kind === 1) p.push(part(cyl(3.3, 3.6, 1.4, 14), steel, [0, 0.9, 0]), part(lid(2.4, 14), "#100a1c", [0, 1.65, 0]), part(new THREE.TorusGeometry(2.7, 0.12, 3, 16), "#c04cff", [0, 1.62, 0], [Math.PI / 2, 0, 0], 1, 0.4), ...[0, 1, 2, 3, 4, 5].map((i) => part(box(2.1, 0.16, 0.42), brass, [Math.cos(i * 1.047) * 1.2, 1.76, Math.sin(i * 1.047) * 1.2], [0, -i * 1.047, 0.12])));
+    if (kind === 2) p.push(...[-3, -1, 1, 3].map((x) => part(box(1, 2.4, 7.4), steel, [x, 1.3, 0])), ...[-3, -1, 1, 3].map((x) => part(box(0.18, 0.1, 6.6), "#8a48ff", [x, 2.52, 0], [0, 0, 0], 1, 0.34)), part(cyl(0.4, 0.4, 8.8, 5, true), brass, [0, 1.4, 3.9], [0, 0, Math.PI / 2]));
+    return shed(merge(p));
   };
   const lots: Inst[][] = [[], [], []];
   for (let row = 0; row < 12; row++)
@@ -131,14 +131,14 @@ e *= .6 + .4 * sin(uT * 1.1 + I.y * 30.);`,
   }));
 
   // Gantries bridging the abyss: dark trusses that give the centre its sense of speed.
-  const truss: THREE.BufferGeometry[] = [part(box(44, 0.7, 0.5), steelD, [0, 0, -1.3]), part(box(44, 0.7, 0.5), steelD, [0, 0, 1.3]), part(cyl(0.34, 0.34, 44, 8), "#4a3d68", [0, -0.5, 0], [0, 0, Math.PI / 2])];
+  const truss: THREE.BufferGeometry[] = [part(box(44, 0.7, 0.5), steelD, [0, 0, -1.3]), part(box(44, 0.7, 0.5), steelD, [0, 0, 1.3]), part(cyl(0.34, 0.34, 44, 5, true), "#4a3d68", [0, -0.5, 0], [0, 0, Math.PI / 2])];
   for (let i = -9; i <= 9; i++) truss.push(part(box(0.24, 0.3, 3.4), steel, [i * 2.4, 0.1, 0], [0, i % 2 ? 0.7 : -0.7, 0]));
-  S.props(merge(truss), [{ p: [0, -23, 18], r: [0, 0.09, 0], i: [0, 0, 0, 0] }, { p: [0, -27, 66], r: [0, -0.16, 0], i: [0, 0, 0, 0] }, { p: [0, -21.5, 98], r: [0, 0.03, 0], i: [0, 0, 0, 0] }], {
+  S.props(shed(merge(truss)), [{ p: [0, -23, 18], r: [0, 0.09, 0], i: [0, 0, 0, 0] }, { p: [0, -27, 66], r: [0, -0.16, 0], i: [0, 0, 0, 0] }, { p: [0, -21.5, 98], r: [0, 0.03, 0], i: [0, 0, 0, 0] }], {
     period: 120, f: "alb *= .8; emi += vec3(.10, .03, .16) * pow(1. - abs(dot(n, V)), 3.);", post: "col = mix(col, vec3(.02, .006, .04), .25);",
   });
 
   // Debris: torn plating tumbling slowly.
-  const shard = merge([part(facet(rough(new THREE.BoxGeometry(1.7, 0.5, 1.2, 2, 1, 2), 0.35, 4)), "#51456e"), part(box(0.9, 0.12, 0.14), "#a85cff", [0, 0.3, 0.1], [0, 0.3, 0], 1, 0.3), part(box(0.3, 0.3, 1.8), "#2a2440", [0.5, 0, 0.3], [0.2, 0.5, 0])]);
+  const shard = merge([part(facet(rough(new THREE.BoxGeometry(1.7, 0.5, 1.2), 0.35, 4)), "#51456e"), part(box(0.9, 0.12, 0.14), "#a85cff", [0, 0.3, 0.1], [0, 0.3, 0], 1, 0.3), part(box(0.3, 0.3, 1.8), "#2a2440", [0.5, 0, 0.3], [0.2, 0.5, 0])]);
   S.props(shard, flank(r, o.low ? 26 : 60, 120, 6.5, 13, 44, 0.5).map(({ x, z }) => ({ p: [x, -9 - r() * 20, z], s: 0.4 + r() * r() * 1.5, i: [r(), r() - 0.5, r() - 0.5, 0] })), {
     period: 120,
     v: `mat2 ra = rot(uT * I.y * .9 + I.x * 20.), rb = rot(uT * I.z * .9 + I.x * 9.);

@@ -295,10 +295,11 @@ export class Stage {
    * `f` fills `col`; it gets p, n (per-pixel normal), hgt, V (camera -> point).
    */
   terrain(o: { y: number; h: string; f: string; pars?: string; cell?: number; u?: Uniforms; eps?: number; nrm?: string; x?: number; z0?: number; z1?: number }) {
-    const cell = o.cell ?? (this.low ? 1.5 : 1);
+    const cell = o.cell ?? (this.low ? 2 : 1.6);
     const hx = o.x ?? 84;
-    const z0 = o.z0 ?? -74;
     const z1 = o.z1 ?? 20;
+    // Whole rows only: the grid slides by exactly one cell, so vertices stay glued to the ground.
+    const z0 = z1 - Math.ceil((z1 - (o.z0 ?? -74)) / cell) * cell;
     const geo = this.own(new THREE.PlaneGeometry(hx * 2, z1 - z0, Math.round((hx * 2) / cell), Math.round((z1 - z0) / cell)));
     geo.rotateX(-Math.PI / 2);
     geo.translate(0, 0, (z0 + z1) / 2);
@@ -511,6 +512,33 @@ export function merge(parts: THREE.BufferGeometry[]) {
   const m = mergeGeometries(flat, false);
   if (!m) throw new Error("merge failed");
   return m;
+}
+
+/** Lid of a cylinder: a flat disc facing up. */
+export const lid = (r: number, n = 8) => new THREE.CircleGeometry(r, n).rotateX(-Math.PI / 2);
+
+/** Drop faces pointing straight down. The camera always looks from above; only for props that stay upright. */
+export function shed(g: THREE.BufferGeometry) {
+  const src = g.index ? g.toNonIndexed() : g;
+  const p = src.attributes.position;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const keep: number[] = [];
+  for (let i = 0; i < p.count; i += 3) {
+    a.fromBufferAttribute(p, i);
+    b.fromBufferAttribute(p, i + 1).sub(a);
+    c.fromBufferAttribute(p, i + 2).sub(a);
+    b.cross(c);
+    if (b.y > -0.8 * b.length()) keep.push(i, i + 1, i + 2);
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [name, at] of Object.entries(src.attributes)) {
+    const n = at.itemSize;
+    const arr = new Float32Array(keep.length * n);
+    keep.forEach((v, i) => { for (let k = 0; k < n; k++) arr[i * n + k] = at.array[v * n + k]; });
+    out.setAttribute(name, new THREE.BufferAttribute(arr, n));
+  }
+  src.dispose();
+  return out;
 }
 
 /** Faceted normals (rock, ice). */

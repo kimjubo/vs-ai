@@ -77,7 +77,7 @@ col += vec3(1., .66, .27) * (smoothstep(.2, .08, t1) * 1.5 + exp(-t1 * 1.6) * .1
 
   // Server monoliths: cabinet, recessed bays, plinth, shoulder conduits.
   const dark = "#4a3a3c", mid = "#6d5650";
-  const bays = (z: number, w: number) => [0, 1, 2, 3, 4].map((i) => part(box(w, 1.35, 0.16), "#1a1418", [0, 1.4 + i * 1.75, z]));
+  const bays = (z: number, w: number) => [0, 1, 2, 3, 4].map((i) => part(new THREE.PlaneGeometry(w, 1.35), "#1a1418", [0, 1.4 + i * 1.75, z + 0.08]));
   const rack = merge([
     part(box(3, 13, 1.7), dark, [0, 4, 0]),
     part(box(3.35, 0.5, 2.1), mid, [0, 10.55, 0]),
@@ -135,14 +135,14 @@ if (LN.z > .5 && alb.r < .06) {
 
   // One landmark per loop: a colossal ring, mostly swallowed.
   const seg = (a: number): THREE.BufferGeometry[] => {
-    const R = 15;
+    const R = 15, k = 1.5;
     return [
-      part(box(3.3, 2.6, 2.6), "#54423f", [Math.cos(a) * R, Math.sin(a) * R, 0], [0, 0, a + Math.PI / 2]),
-      part(box(2.6, 0.5, 3), "#7a6156", [Math.cos(a) * (R + 1.35), Math.sin(a) * (R + 1.35), 0], [0, 0, a + Math.PI / 2]),
-      part(box(1.7, 0.12, 0.5), "#e8b468", [Math.cos(a) * (R - 1.36), Math.sin(a) * (R - 1.36), 0], [0, 0, a + Math.PI / 2], 1, 0.5),
+      part(box(3.3 * k, 2.6, 2.6), "#54423f", [Math.cos(a) * R, Math.sin(a) * R, 0], [0, 0, a + Math.PI / 2]),
+      part(box(2.6 * k, 0.5, 3), "#7a6156", [Math.cos(a) * (R + 1.35), Math.sin(a) * (R + 1.35), 0], [0, 0, a + Math.PI / 2]),
+      part(box(1.7 * k, 0.12, 0.5), "#e8b468", [Math.cos(a) * (R - 1.36), Math.sin(a) * (R - 1.36), 0], [0, 0, a + Math.PI / 2], 1, 0.5),
     ];
   };
-  const ring = merge(Array.from({ length: 30 }, (_, i) => seg((i / 30) * Math.PI * 2)).flat());
+  const ring = merge(Array.from({ length: 20 }, (_, i) => seg((i / 20) * Math.PI * 2)).flat());
   S.props(ring, [
     { p: [-15, -30, 40], r: [-0.95, 0.5, 0.1], s: 1, i: [0.3, 1, 1, 0] },
     { p: [19, -29, 165], r: [-1.05, -0.6, 0], s: 1.15, i: [0.7, 1, 1, 0] },

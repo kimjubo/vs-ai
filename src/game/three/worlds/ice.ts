@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { box, cyl, facet, fieldTexture, flank, merge, part, rng, Stage, voronoi, type Inst, type Look, type WorldOpts } from "./common";
+import { box, cyl, facet, fieldTexture, flank, lid, merge, part, rng, shed, Stage, voronoi, type Inst, type Look, type WorldOpts } from "./common";
 
 const look: Look = {
   light: { sun: "#eaf6ff", sunI: 2.5, dir: [10, 11, -8], sky: "#9ccbe8", ground: "#17324a", hemiI: 0.85 },
@@ -101,7 +101,7 @@ col = mix(col, pool, in_ * .8);
   // Ice spires: clusters of leaning six-sided crystals.
   const crystal = (x: number, z: number, h: number, w: number, tx: number, tz: number) => {
     const s = facet(new THREE.CylinderGeometry(w * 0.72, w, h * 0.72, 6, 1, true));
-    const t = facet(new THREE.CylinderGeometry(0.02, w * 0.72, h * 0.28, 6, 1, true));
+    const t = facet(new THREE.CylinderGeometry(0, w * 0.72, h * 0.28, 6, 1, true));
     t.translate(0, h * 0.5, 0);
     return [part(merge([part(s, "#fff"), part(t, "#fff")]), "#7fb2d6", [x, h * 0.36 - 1, z], [tx, x, tz])];
   };
@@ -127,20 +127,20 @@ emi += uSunC * pow(max(dot(reflect(V, n), uSun), 0.), 18.) * .5;`,
   });
 
   // Shards torn up along the fractures.
-  const slab = merge([0, 1, 2].map((i) => part(facet(cyl(1.5 - i * 0.35, 1.7 - i * 0.35, 0.8, 5)), "#8fb4cc", [i * 1.7 - 1.6, 0.3 + i * 0.2, i % 2], [0.5 - i * 0.3, i * 2, 0.35 + i * 0.2])));
+  const slab = shed(merge([0, 1, 2].map((i) => part(facet(cyl(1.5 - i * 0.35, 1.7 - i * 0.35, 0.8, 5)), "#8fb4cc", [i * 1.7 - 1.6, 0.3 + i * 0.2, i % 2], [0.5 - i * 0.3, i * 2, 0.35 + i * 0.2]))));
   S.props(slab, flank(r, o.low ? 24 : 60, 96, 7.5, 14, 60, 0.4).map(({ x, z }) => ({ p: [x, 0, z], r: [0, r() * 6, 0], s: 0.5 + r() * 0.9, i: [r(), 0, 0, 0] })), {
     period: 96, vpars: H, v: seat, u: { uV },
     f: `alb *= .7 + .5 * n.y; emi += vec3(.02, .12, .22) * (1. - sat(L.y));`,
   });
 
   // Survey stations: the only warm light on the moon.
-  const dome = new THREE.SphereGeometry(1.9, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-  const legs = [0, 1, 2, 3].map((i) => part(box(0.3, 2.4, 0.3), "#4a5f70", [Math.cos(i * 1.571 + 0.78) * 2.6, -0.8, Math.sin(i * 1.571 + 0.78) * 2.6]));
+  const dome = new THREE.SphereGeometry(1.9, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2);
+  const legs = [0, 1, 2, 3].map((i) => part(shed(box(0.3, 2.4, 0.3)), "#4a5f70", [Math.cos(i * 1.571 + 0.78) * 2.6, -0.8, Math.sin(i * 1.571 + 0.78) * 2.6]));
   const station = merge([
-    part(cyl(3.2, 3.4, 0.6, 8), "#8296a6", [0, 0, 0]), part(cyl(2.5, 2.5, 0.2, 8), "#3b4f60", [0, 0.38, 0]), part(dome, "#a9bcc9", [0, 0.4, 0]),
-    part(new THREE.TorusGeometry(1.95, 0.12, 5, 24), "#ffd79a", [0, 0.6, 0], [Math.PI / 2, 0, 0], 1, 0.5), ...legs,
-    part(box(5, 0.5, 1.1), "#6a7f8f", [5, 0, 0]), part(cyl(1.5, 1.6, 1.5, 8), "#8296a6", [7.8, 0.4, 0]), part(cyl(1.25, 1.25, 0.12, 8), "#ffd79a", [7.8, 1.2, 0], [0, 0, 0], 1, 0.22),
-    part(cyl(0.06, 0.12, 5, 5), "#b9c8d2", [-3.4, 2.4, 0]), part(new THREE.SphereGeometry(1.5, 14, 5, 0, Math.PI * 2, 0, 0.9), "#c3d0d8", [-3.4, 5.6, 0], [2.6, 0, 0.3]),
+    part(cyl(3.2, 3.4, 0.6, 8), "#8296a6", [0, 0, 0]), part(lid(2.5, 8), "#3b4f60", [0, 0.42, 0]), part(dome, "#a9bcc9", [0, 0.4, 0]),
+    part(new THREE.TorusGeometry(1.95, 0.12, 3, 14), "#ffd79a", [0, 0.6, 0], [Math.PI / 2, 0, 0], 1, 0.5), ...legs,
+    part(box(5, 0.5, 1.1), "#6a7f8f", [5, 0, 0]), part(cyl(1.5, 1.6, 1.5, 8), "#8296a6", [7.8, 0.4, 0]), part(lid(1.25, 8), "#ffd79a", [7.8, 1.24, 0], [0, 0, 0], 1, 0.22),
+    part(cyl(0.06, 0.12, 5, 4, true), "#b9c8d2", [-3.4, 2.4, 0]), part(new THREE.SphereGeometry(1.5, 10, 3, 0, Math.PI * 2, 0, 0.9), "#c3d0d8", [-3.4, 5.6, 0], [2.6, 0, 0.3]),
   ]);
   S.props(station, [
     { p: [11, 2, 20], r: [0, 2.4, 0], s: 0.8, i: [0, 0, 0, 0] }, { p: [-24, 2, 90], r: [0, 0.4, 0], s: 1.2, i: [0, 0, 0, 0] },

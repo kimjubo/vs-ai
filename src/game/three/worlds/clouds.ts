@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { box, cyl, facet, flank, merge, part, rng, rough, Stage, type Inst, type Look, type WorldOpts } from "./common";
+import { box, cyl, facet, lid, merge, part, rng, rough, shed, Stage, type Inst, type Look, type WorldOpts } from "./common";
 
 const look: Look = {
   light: { sun: "#ffd9b0", sunI: 2.7, dir: [10, 9, -9], sky: "#a8d8c8", ground: "#2a4a48", hemiI: 0.9 },
@@ -65,9 +65,9 @@ col += vec3(1., .62, .36) * pow(max(dot(reflect(V, n), normalize(uSun + vec3(0.,
 
   // --- data islands ---------------------------------------------------------------------------
   const ivory = "#cfc6ae", ivoryD = "#8f8a78", green = "#3f7a52", greenD = "#2b5a40", rock = "#4a4d48", rockD = "#2f3634";
-  const disc = (R: number, y: number, h: number, c: string, n = 10) => part(cyl(R, R * 0.97, h, n), c, [0, y, 0]);
+  const disc = (R: number, y: number, h: number, c: string, n = 10) => part(shed(cyl(R, R * 0.97, h, n)), c, [0, y, 0]);
   const under = (R: number, h: number, seed: number) => {
-    const g = new THREE.CylinderGeometry(R, R * 0.12, h, 12, 5, true);
+    const g = new THREE.CylinderGeometry(R, R * 0.12, h, 9, 3, true);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const t = 0.5 - p.getY(i) / h;
@@ -79,31 +79,31 @@ col += vec3(1., .62, .36) * pow(max(dot(reflect(V, n), normalize(uSun + vec3(0.,
   };
   /** Hyperboloid cooling tower with ribs and a dark throat. */
   const tower = (x: number, y: number, z: number, h: number, w: number) => {
-    const pts = Array.from({ length: 9 }, (_, i) => { const t = i / 8; return new THREE.Vector2(w * (0.62 + 0.62 * Math.pow(t - 0.68, 2) * 1.7), t * h); });
-    return [part(new THREE.LatheGeometry(pts, 20), ivory, [x, y, z]), part(cyl(w * 0.62, w * 0.62, 0.1, 18), "#1c2624", [x, y + h * 0.93, z]), part(new THREE.TorusGeometry(w * 0.735, 0.1, 5, 22), "#f0e6cc", [x, y + h, z], [Math.PI / 2, 0, 0])];
+    const pts = Array.from({ length: 6 }, (_, i) => { const t = i / 5; return new THREE.Vector2(w * (0.62 + 0.62 * Math.pow(t - 0.68, 2) * 1.7), t * h); });
+    return [part(new THREE.LatheGeometry(pts, 14), ivory, [x, y, z]), part(lid(w * 0.64, 12), "#1c2624", [x, y + h * 0.93, z]), part(new THREE.TorusGeometry(w * 0.735, 0.1, 3, 14), "#f0e6cc", [x, y + h, z], [Math.PI / 2, 0, 0])];
   };
   const mast = (x: number, y: number, z: number, h: number) => [
-    part(cyl(0.05, 0.16, h, 5), "#d8d2c0", [x, y + h / 2, z]),
+    part(cyl(0.05, 0.16, h, 4, true), "#d8d2c0", [x, y + h / 2, z]),
     ...[0.45, 0.65, 0.82].map((t, i) => part(box(1.5 - i * 0.4, 0.09, 0.09), "#d8d2c0", [x, y + h * t, z], [0, i * 0.8, 0])),
   ];
   const tree = (n: number, R0: number, R1: number, y: number) => Array.from({ length: n }, () => {
     const a = r() * Math.PI * 2, d = R0 + r() * (R1 - R0), s = 0.35 + r() * 0.4;
-    return part(facet(new THREE.IcosahedronGeometry(s, 0)), r() > 0.5 ? green : "#5f9560", [Math.cos(a) * d, y + s * 0.5, Math.sin(a) * d]);
+    return part(new THREE.OctahedronGeometry(s, 0), r() > 0.5 ? green : "#5f9560", [Math.cos(a) * d, y + s * 0.5, Math.sin(a) * d]);
   });
   const block = (x: number, y: number, z: number, w: number, h: number, d: number, a = 0) => [
-    part(box(w, h, d), ivory, [x, y + h / 2, z], [0, a, 0]), part(box(w * 0.8, 0.08, d * 0.8), ivoryD, [x, y + h + 0.03, z], [0, a, 0]),
-    part(box(w * 1.01, 0.14, d * 1.01), "#7fe0b4", [x, y + h * 0.6, z], [0, a, 0], 1, 0.22),
+    part(shed(box(w, h, d)), ivory, [x, y + h / 2, z], [0, a, 0]), part(shed(box(w * 0.8, 0.08, d * 0.8)), ivoryD, [x, y + h + 0.03, z], [0, a, 0]),
+    part(shed(box(w * 1.01, 0.14, d * 1.01)), "#7fe0b4", [x, y + h * 0.6, z], [0, a, 0], 1, 0.22),
   ];
   const nT = o.low ? 14 : 34;
   const isleA = merge([
-    under(6.4, 9, 1), disc(6.5, 0.1, 0.5, greenD, 14), disc(5.2, 0.5, 0.45, green, 14), part(new THREE.TorusGeometry(6.4, 0.2, 5, 28), ivory, [0, 0.4, 0], [Math.PI / 2, 0, 0]),
+    under(6.4, 9, 1), disc(6.5, 0.1, 0.5, greenD, 12), disc(5.2, 0.5, 0.45, green, 12), part(new THREE.TorusGeometry(6.4, 0.2, 3, 18), ivory, [0, 0.4, 0], [Math.PI / 2, 0, 0]),
     ...tower(-1.8, 0.6, -1.2, 5.2, 2), ...tower(2, 0.6, -2.3, 4, 1.5), ...block(1.9, 0.6, 1.6, 2.6, 1.1, 1.7, 0.4), ...block(-1.4, 0.6, 3, 1.6, 0.8, 1.2, -0.3), ...mast(4, 0.5, 0.2, 5.5), ...tree(nT, 3.6, 5.9, 0.4),
   ]);
   const isleB = merge([
     under(5, 7.5, 3), disc(5.1, 0.1, 0.5, ivoryD, 12), disc(4.3, 0.42, 0.3, green, 12), disc(2.6, 0.9, 0.9, ivory, 12), disc(2.2, 1.4, 0.14, "#5f9560", 12),
     ...mast(0, 1.4, 0, 8), ...block(-2.9, 0.5, 1.4, 1.3, 1.5, 1.3), ...block(2.7, 0.5, 1.8, 1.1, 2, 1.1, 0.5), ...block(0.4, 0.5, 3.1, 1.5, 0.7, 1),
     // dish
-    part(new THREE.SphereGeometry(1.7, 16, 5, 0, Math.PI * 2, 0, 0.95), "#e6dfca", [-1.9, 3.6, -2], [2.5, 0, 0.5]), part(cyl(0.12, 0.2, 2.4, 5), ivoryD, [-1.7, 1.6, -1.8]), ...tree(nT, 3, 4.7, 0.4),
+    part(new THREE.SphereGeometry(1.7, 10, 3, 0, Math.PI * 2, 0, 0.95), "#e6dfca", [-1.9, 3.6, -2], [2.5, 0, 0.5]), part(cyl(0.12, 0.2, 2.4, 4, true), ivoryD, [-1.7, 1.6, -1.8]), ...tree(nT, 3, 4.7, 0.4),
   ]);
   const place = (list: [number, number, number, number][], seed: number): Inst[] => list.map(([x, y, z, s], i) => ({ p: [x, y, z], r: [0, seed + i * 1.9, 0], s, i: [(i * 0.37 + seed) % 1, s, 0, 0] }));
   const iso = {

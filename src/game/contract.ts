@@ -38,6 +38,8 @@ export type Fx =
   | { type: "bossWarn"; form: number }
   | { type: "bossEnter"; form: number }
   | { type: "bossPhase"; x: number; y: number; form: number }
+  /** A quarter of the hull is gone: piece n (1..3) breaks off. */
+  | { type: "bossBreak"; x: number; y: number; form: number; n: number }
   | { type: "bossBoom"; x: number; y: number; form: number }
   | { type: "stage"; stage: number }
   | { type: "start" }

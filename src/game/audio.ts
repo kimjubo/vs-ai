@@ -78,6 +78,7 @@ const GAP: Record<Fx["type"], number> = {
   bossWarn: 0.5,
   bossEnter: 0.5,
   bossPhase: 0.3,
+  bossBreak: 0.15,
   bossBoom: 0.4,
   stage: 0.3,
   start: 0.2,
@@ -760,6 +761,18 @@ export class GameAudio {
         this.noise(v, now, { f: 2400, to: 100, dur: 0.55, g: 0.4 });
         this.tone(v, now, { f: 130, to: 38, dur: 0.5, g: 0.5, type: "sine" });
         this.tone(v, now, { f: 165, to: 660, dur: 0.6, g: 0.11, type: "sawtooth", at: 0.12, attack: 0.3 });
+        return;
+      }
+      case "bossBreak": {
+        // Metal tearing: a crack, a low thump, then a bent beam groaning as the piece falls away.
+        this.duckMusic(0.55, 0.25, 0.25);
+        const v = this.voice(prio, x, { drive: true, verb: 0.45 });
+        if (!v) return;
+        this.noise(v, now, { f: 5600, to: 1100, dur: 0.09, g: 0.42, type: "highpass" });
+        this.noise(v, now, { f: 2000, to: 120, dur: 0.45, g: 0.38, at: 0.03 });
+        this.tone(v, now, { f: 150, to: 42, dur: 0.35, g: 0.5, type: "sine" });
+        this.tone(v, now, { f: 540, to: 190, dur: 0.5, g: 0.1, type: "sawtooth", at: 0.08 });
+        this.tone(v, now, { f: 571, to: 176, dur: 0.55, g: 0.08, type: "square", at: 0.1 });
         return;
       }
       case "bossBoom": {

@@ -53,6 +53,10 @@ export type Enemy = {
   drop: PickKind | "none";
 };
 
+/** Pieces every boss loses on the way down, evenly spaced over its hp. */
+export const BREAKS = 3;
+const BREAK_SCORE = 3000;
+
 export type Boss = {
   alive: boolean;
   form: number;
@@ -63,6 +67,8 @@ export type Boss = {
   max: number;
   t: number;
   phase: number;
+  /** Pieces shot off so far, one per quarter of hp. */
+  broken: number;
   hit: number;
   /** 1 on the frame it shoots, decays. */
   fire: number;
@@ -444,7 +450,7 @@ export class Sim {
     const queen = this.stage === 5;
     const hp = Math.round(st.hp * this.tune.hp);
     this.boss = {
-      alive: true, form: this.stage, x: W / 2, y: -240, vx: 0, hp, max: hp, t: 0, phase: 0, hit: 0, fire: 0, charge: 0, guard: 0, fade: 0,
+      alive: true, form: this.stage, x: W / 2, y: -240, vx: 0, hp, max: hp, t: 0, phase: 0, broken: 0, hit: 0, fire: 0, charge: 0, guard: 0, fade: 0,
       hitR: queen ? 128 : 92, bodyR: queen ? 84 : 58, attack: 0, attackT: 0, shots: 0, homeX: W / 2, homeY: queen ? 215 : 190, aim: 0, moveT: 0,
     };
     this.emit({ type: "bossEnter", form: this.stage });
@@ -955,6 +961,12 @@ export class Sim {
     const phases = ATTACKS[b.form].length;
     const next = Math.min(phases - 1, Math.floor((1 - Math.max(0, b.hp) / b.max) * phases));
     if (b.hp <= 0) return this.defeatBoss(b);
+    while (b.broken < BREAKS && b.hp <= b.max * (1 - (b.broken + 1) / (BREAKS + 1))) {
+      b.broken += 1;
+      this.add(BREAK_SCORE);
+      this.say(`부위 파괴 +${Math.round(BREAK_SCORE * this.tune.score).toLocaleString("ko-KR")}`);
+      this.emit({ type: "bossBreak", x: b.x, y: b.y, form: b.form, n: b.broken });
+    }
     if (next > b.phase) {
       b.phase = next;
       b.guard = 1.3;

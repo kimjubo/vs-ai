@@ -341,6 +341,18 @@
   outline: 1px solid color-mix(in srgb, var(--color-fg) 30%, transparent);
 }
 
+/* Quarter marks: a piece breaks off at each one. */
+.track {
+  position: relative;
+}
+
+.track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 2px), var(--color-bg) calc(25% - 2px) 25%);
+}
+
 .track > i {
   display: block;
   height: 100%;

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { box, cyl, merge, part, rng, Stage, type Inst, type Look, type WorldOpts } from "./common";
+import { box, cyl, lid, merge, part, rng, shed, Stage, type Inst, type Look, type WorldOpts } from "./common";
 
 const look: Look = {
   light: { sun: "#cdbcff", sunI: 2.1, dir: [-8, 14, 4], sky: "#8a7ae0", ground: "#3a1048", hemiI: 0.9 },
@@ -84,7 +84,7 @@ col += vec3(.22, .18, .42) * smoothstep(.16, .08, abs(abs(p.x) - 4.05)) * .5;
 
   // --- towers -------------------------------------------------------------------------------
   const roof = "#37334f", wall = "#17122e", trim = "#7a6fb0";
-  const ac = (x: number, y: number, z: number, s = 1) => [part(box(1.1 * s, 0.6 * s, 0.8 * s), "#57527a", [x, y + 0.3 * s, z]), part(cyl(0.28 * s, 0.28 * s, 0.12, 8), "#0c0a18", [x, y + 0.64 * s, z])];
+  const ac = (x: number, y: number, z: number, s = 1) => [part(box(1.1 * s, 0.6 * s, 0.8 * s), "#57527a", [x, y + 0.3 * s, z]), part(lid(0.28 * s, 6), "#0c0a18", [x, y + 0.66 * s, z])];
   const rim = (w: number, d: number, y: number, c = trim) => [
     part(box(w, 0.34, 0.18), c, [0, y, d / 2 - 0.09]), part(box(w, 0.34, 0.18), c, [0, y, -d / 2 + 0.09]),
     part(box(0.18, 0.34, d), c, [w / 2 - 0.09, y, 0]), part(box(0.18, 0.34, d), c, [-w / 2 + 0.09, y, 0]),
@@ -97,13 +97,13 @@ col += vec3(.22, .18, .42) * smoothstep(.16, .08, abs(abs(p.x) - 4.05)) * .5;
   const shaft = (w: number, d: number, top: number, x = 0, z = 0) => [part(box(w, D, d), wall, [x, top - D / 2, z]), part(box(w - 0.3, 0.1, d - 0.3), roof, [x, top, z])];
   const variants: THREE.BufferGeometry[] = [
     // slab with a plant deck
-    merge([...shaft(7, 8, 0), ...rim(7, 8, 0.1), ...strip(7, 8, -0.8, "#b060ff"), ...ac(-1.9, 0, -2.2), ...ac(-1.9, 0, -0.8), ...ac(-1.9, 0, 0.6), part(box(2.6, 1.6, 3), wall, [1.4, 0.8, -1.4]), part(box(2.2, 0.1, 2.6), roof, [1.4, 1.62, -1.4]), part(cyl(1.5, 1.5, 0.12, 20), "#4d4774", [1, 0.08, 2.1]), part(new THREE.RingGeometry(1.1, 1.3, 20), "#c9b8ff", [1, 0.17, 2.1], [-Math.PI / 2, 0, 0], 1, 0.12)]),
+    merge([...shaft(7, 8, 0), ...rim(7, 8, 0.1), ...strip(7, 8, -0.8, "#b060ff"), ...ac(-1.9, 0, -2.2), ...ac(-1.9, 0, -0.8), ...ac(-1.9, 0, 0.6), part(box(2.6, 1.6, 3), wall, [1.4, 0.8, -1.4]), part(box(2.2, 0.1, 2.6), roof, [1.4, 1.62, -1.4]), part(lid(1.5, 14), "#4d4774", [1, 0.12, 2.1]), part(new THREE.RingGeometry(1.1, 1.3, 14), "#c9b8ff", [1, 0.17, 2.1], [-Math.PI / 2, 0, 0], 1, 0.12)]),
     // stepped spire
-    merge([...shaft(7.4, 8.4, -7), ...rim(7.4, 8.4, -6.9), ...shaft(5.4, 6.2, -2.6), ...rim(5.4, 6.2, -2.5), ...strip(5.4, 6.2, -3.3, "#ff4fb8"), ...shaft(3.4, 3.8, 1), ...rim(3.4, 3.8, 1.1), ...strip(3.4, 3.8, 0.4, "#b060ff"), part(cyl(0.12, 0.3, 3.6, 6), trim, [0, 2.8, 0]), part(box(0.7, 0.4, 0.7), "#6f5cc8", [0, 1.4, 0]), ...ac(-2.6, -7, 3.4, 0.8), ...ac(2.4, -7, 3.4, 0.8)]),
+    merge([...shaft(7.4, 8.4, -7), ...rim(7.4, 8.4, -6.9), ...shaft(5.4, 6.2, -2.6), ...rim(5.4, 6.2, -2.5), ...strip(5.4, 6.2, -3.3, "#ff4fb8"), ...shaft(3.4, 3.8, 1), ...rim(3.4, 3.8, 1.1), ...strip(3.4, 3.8, 0.4, "#b060ff"), part(cyl(0.12, 0.3, 3.6, 4, true), trim, [0, 2.8, 0]), part(box(0.7, 0.4, 0.7), "#6f5cc8", [0, 1.4, 0]), ...ac(-2.6, -7, 3.4, 0.8), ...ac(2.4, -7, 3.4, 0.8)]),
     // round tower with a halo deck
-    merge([part(cyl(3.5, 3.5, D, 20), wall, [0, -D / 2, 0]), part(cyl(3.3, 3.3, 0.1, 20), roof, [0, 0, 0]), part(new THREE.TorusGeometry(3.5, 0.16, 5, 28), trim, [0, 0.08, 0], [Math.PI / 2, 0, 0]), part(new THREE.TorusGeometry(4.3, 0.2, 5, 28), "#8a5cff", [0, -2.4, 0], [Math.PI / 2, 0, 0], 1, 0.35), part(cyl(1.5, 1.9, 1.4, 12), wall, [0, 0.7, 0]), part(cyl(1.3, 1.3, 0.1, 12), "#4a4470", [0, 1.42, 0]), part(new THREE.RingGeometry(2.3, 2.5, 24), "#9a86ff", [0, 0.1, 0], [-Math.PI / 2, 0, 0], 1, 0.16)]),
+    merge([part(cyl(3.5, 3.5, D, 16, true), wall, [0, -D / 2, 0]), part(lid(3.45, 16), roof, [0, 0.03, 0]), part(new THREE.TorusGeometry(3.5, 0.16, 3, 16), trim, [0, 0.08, 0], [Math.PI / 2, 0, 0]), part(new THREE.TorusGeometry(4.3, 0.2, 3, 18), "#8a5cff", [0, -2.4, 0], [Math.PI / 2, 0, 0], 1, 0.35), part(cyl(1.5, 1.9, 1.4, 10, true), wall, [0, 0.7, 0]), part(lid(1.5, 10), "#4a4470", [0, 1.4, 0]), part(new THREE.RingGeometry(2.3, 2.5, 16), "#9a86ff", [0, 0.1, 0], [-Math.PI / 2, 0, 0], 1, 0.16)]),
     // twin blades joined by a bridge
-    merge([...shaft(2.9, 8, 0.6, -2.1), ...shaft(2.9, 8, -1.8, 2.1), part(box(2, 0.8, 2), trim, [0, -4, 0.8]), ...ac(-2.1, 0.6, -2), ...ac(2.1, -1.8, 1.8), part(box(0.14, 0.2, 7.6), "#ff5cc0", [-0.72, 0.66, 0], [0, 0, 0], 1, 0.4), part(box(0.14, 0.2, 7.6), "#9a6cff", [3.5, -1.74, 0], [0, 0, 0], 1, 0.4), part(cyl(0.08, 0.14, 3.4, 5), trim, [-2.1, 2.2, 2.6])]),
+    merge([...shaft(2.9, 8, 0.6, -2.1), ...shaft(2.9, 8, -1.8, 2.1), part(box(2, 0.8, 2), trim, [0, -4, 0.8]), ...ac(-2.1, 0.6, -2), ...ac(2.1, -1.8, 1.8), part(box(0.14, 0.2, 7.6), "#ff5cc0", [-0.72, 0.66, 0], [0, 0, 0], 1, 0.4), part(box(0.14, 0.2, 7.6), "#9a6cff", [3.5, -1.74, 0], [0, 0, 0], 1, 0.4), part(cyl(0.08, 0.14, 3.4, 4, true), trim, [-2.1, 2.2, 2.6])]),
   ];
   const lots: Inst[][] = [[], [], [], []];
   const boards: Inst[] = [];
@@ -148,7 +148,7 @@ if (LN.y > .5 && e < .01) {
 float dpt = smoothstep(-8., -36., vW.y);
 vec3 glowc = mix(vec3(.065, .030, .20), vec3(.17, .028, .20), sat(.5 + N(vW.xz - vec2(0., uScroll), 5.).r));
 col = mix(col, glowc, dpt * dpt * .8);`;
-  variants.forEach((g, i) => S.props(g, lots[i], { period: PERIOD, f: surf, post: haze }));
+  variants.forEach((g, i) => S.props(shed(g), lots[i], { period: PERIOD, f: surf, post: haze }));
 
   // Rooftop signs, tipped up toward the camera.
   const quad = new THREE.PlaneGeometry(1, 1);
@@ -166,7 +166,7 @@ alb = vec3(.012, .008, .03); emi = c * (t * 1.35 + .05) * fl;`,
   });
 
   // Elevated ring road sweeping over the blocks.
-  const road = new THREE.PlaneGeometry(200, 5, 100, 1);
+  const road = new THREE.PlaneGeometry(200, 5, 60, 1);
   road.rotateX(-Math.PI / 2);
   S.props(road, [{ p: [0, -25.5, 24], i: [0, 0, 0, 0] }, { p: [0, -27.5, 76], i: [2.4, 1, 0, 0] }], {
     period: PERIOD, double: true,
@@ -188,7 +188,7 @@ emi = vec3(.45, .22, 1.) * rail * mix(.8, .3, column()) + (dir > 0. ? vec3(.85, 
     const lane = [12, 13.4, -12.5, 33, 34.6, -30, -31.6, 52, -54][i % 9];
     cars.push({ p: [lane, -9 - (i % 3) * 1.6 - (Math.abs(lane) < 20 ? 3 : 0), r() * 120], s: [0.2, 0.14, 1.6 + r() * 1.8], i: [i % 9, r(), i % 2 ? 1 : -1, 0] });
   }
-  S.props(new THREE.BoxGeometry(1, 1, 1, 1, 1, 4), cars, {
+  S.props(shed(box(1, 1, 1)), cars, {
     period: 120,
     v: `float zt = mod(org.z + I.z * uT * (9. + I.x * .4) + 96., 120.) - 96.; wp.z += zt - org.z;`,
     f: /* glsl */ `
