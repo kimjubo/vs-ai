@@ -482,6 +482,7 @@
 }
 
 .act:disabled {
+  pointer-events: none; /* a drag may start here */
   color: var(--color-muted);
 }
 

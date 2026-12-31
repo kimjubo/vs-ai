@@ -9,6 +9,8 @@ export type StageDef = {
   boss: string;
   /** Control-tower line during the calm opening. Doubles as the tutorial. */
   brief: string;
+  /** Replaces brief on touch screens. */
+  briefTouch?: string;
   /** What the boss says on arrival. */
   taunt: string;
   bossAt: number;
@@ -158,6 +160,7 @@ export const STAGES: StageDef[] = [
     name: "클라우드 레이어",
     boss: "캐노피 미라주",
     brief: "Shift 정밀 모드는 탄을 한 줄로 모은다.",
+    briefTouch: "두 번째 손가락을 대면 탄이 한 줄로 모인다.",
     taunt: "네가 본 나는 캐시다.",
     hp: 1320,
     ...build(35, (add) => {

@@ -23,6 +23,7 @@ export type Hud = {
   sector: string;
   /** Pick-up / system toast. */
   toast: string;
+  toastId: number;
   /** Stage title card during the opening calm. */
   card: boolean;
   brief: string;
@@ -47,7 +48,7 @@ const MUTE_KEY = "vsai.mute.v1";
 const DIFF_KEY = "vsai.diff.v1";
 
 export const INITIAL_HUD: Hud = {
-  phase: "title", score: 0, best: 0, lives: 4, bombs: 3, bossHp: -1, bossPhase: 0, bossName: "", sector: STAGES[0].name, toast: "",
+  phase: "title", score: 0, best: 0, lives: 4, bombs: 3, bossHp: -1, bossPhase: 0, bossName: "", sector: STAGES[0].name, toast: "", toastId: 0,
   card: false, brief: "", alarm: "", taunt: "", focus: false, chain: 0, power: 0, gauge: 0, hack: false, stage: 1, diff: 1, tally: null,
   maxChain: 0, rank: "", record: false,
 };
@@ -95,16 +96,18 @@ export class Shmup {
   private record = false;
   private muted = false;
   private reduceMotion = false;
+  private touch = window.matchMedia("(pointer: coarse)").matches;
   /** Slow motion: seconds left (real time) and speed. */
   private slow = 0;
   private slowRate = 1;
 
   private pointerId: number | null = null;
+  /** Second finger on the field: precision mode, the touch version of Shift. */
+  private focusId: number | null = null;
   private grabX = 0;
   private grabY = 0;
   private held = new Set<string>();
   private pressed = new Set<string>();
-  private focusHeld = false;
   private steer = 0;
   private lastSpeed = 0;
   private lastSig = "";
@@ -133,6 +136,8 @@ export class Shmup {
     canvas.addEventListener("pointermove", this.onPointerMove);
     canvas.addEventListener("pointerup", this.onPointerUp);
     canvas.addEventListener("pointercancel", this.onPointerUp);
+    canvas.addEventListener("webglcontextlost", this.onLost);
+    window.addEventListener("pointerup", this.onGesture);
     this.watcher = new ResizeObserver(() => this.view.resize());
     this.watcher.observe(canvas);
     this.attachProbe();
@@ -153,6 +158,8 @@ export class Shmup {
     this.canvas.removeEventListener("pointermove", this.onPointerMove);
     this.canvas.removeEventListener("pointerup", this.onPointerUp);
     this.canvas.removeEventListener("pointercancel", this.onPointerUp);
+    this.canvas.removeEventListener("webglcontextlost", this.onLost);
+    window.removeEventListener("pointerup", this.onGesture);
     delete window.__controlsTest;
     delete window.__vsai;
     this.audio.destroy();
@@ -178,10 +185,6 @@ export class Shmup {
     this.audio.unlock();
     this.audio.play({ type: "ui" });
     this.emit(true);
-  }
-
-  setFocusHeld(v: boolean) {
-    this.focusHeld = v;
   }
 
   start() {
@@ -210,6 +213,7 @@ export class Shmup {
   togglePause() {
     this.sim.togglePause();
     this.pointerId = null;
+    this.focusId = null;
     this.emit(true);
   }
 
@@ -229,13 +233,23 @@ export class Shmup {
     this.held.clear();
     this.pressed.clear();
     this.pointerId = null;
-    this.focusHeld = false;
+    this.focusId = null;
   }
 
+  /** Any real gesture revives audio, e.g. after a phone call took the output away. */
+  private onGesture = () => this.audio.resume();
+
+  private onLost = () => {
+    if (this.sim.phase === "play") this.togglePause();
+  };
+
   private onKeyDown = (e: KeyboardEvent) => {
+    this.audio.resume();
+    const onControl = e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement;
+    if ((e.code === "Enter" || e.code === "NumpadEnter") && onControl) return;
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
       // Let Space / Enter activate a focused menu button.
-      if (e.target instanceof HTMLButtonElement && this.sim.phase !== "play") return;
+      if (onControl && this.sim.phase !== "play") return;
       e.preventDefault();
     }
     if (e.repeat) return;
@@ -250,7 +264,10 @@ export class Shmup {
   private onBlur = () => this.release();
 
   private onHide = () => {
-    if (document.hidden && this.sim.phase === "play") this.togglePause();
+    if (document.hidden) {
+      if (this.sim.phase === "play") this.togglePause();
+      this.audio.suspend();
+    } else this.audio.resume();
   };
 
   private local(e: PointerEvent) {
@@ -259,7 +276,14 @@ export class Shmup {
   }
 
   private onPointerDown = (e: PointerEvent) => {
-    if (this.sim.phase !== "play" || e.button !== 0 || this.pointerId !== null) return;
+    if (this.sim.phase !== "play" || e.button !== 0) return;
+    if (this.pointerId !== null) {
+      if (e.pointerType === "touch" && this.focusId === null) {
+        this.focusId = e.pointerId;
+        this.canvas.setPointerCapture(e.pointerId);
+      }
+      return;
+    }
     const p = this.local(e);
     if (!p) return;
     this.pointerId = e.pointerId;
@@ -280,6 +304,7 @@ export class Shmup {
 
   private onPointerUp = (e: PointerEvent) => {
     if (e.pointerId === this.pointerId) this.pointerId = null;
+    if (e.pointerId === this.focusId) this.focusId = null;
   };
 
   private keys() {
@@ -287,7 +312,7 @@ export class Shmup {
     return {
       x: on("KeyD", "ArrowRight") - on("KeyA", "ArrowLeft") - this.steer,
       y: on("KeyS", "ArrowDown") - on("KeyW", "ArrowUp"),
-      focus: this.focusHeld || on("ShiftLeft", "ShiftRight") === 1,
+      focus: this.focusId !== null || on("ShiftLeft", "ShiftRight") === 1,
     };
   }
 
@@ -405,8 +430,9 @@ export class Shmup {
       bossName: b ? st.boss : "",
       sector: st.name,
       toast: s.bannerT > 0 ? s.banner : "",
+      toastId: s.bannerId,
       card: calm && s.time > 0.4 && s.time < INTRO - 0.6,
-      brief: st.brief,
+      brief: (this.touch && st.briefTouch) || st.brief,
       alarm: s.bossWarning ? st.boss : "",
       taunt: s.bossWarning || (b?.alive && b.t < 2.6) ? st.taunt : "",
       focus: s.focus,
@@ -422,7 +448,7 @@ export class Shmup {
       record: done && this.record,
     };
     const sig = [
-      hud.phase, hud.score, hud.lives, hud.bombs, hud.chain, hud.stage, hud.toast, hud.card, hud.alarm, hud.taunt, hud.focus,
+      hud.phase, hud.score, hud.lives, hud.bombs, hud.chain, hud.stage, hud.toast, hud.toastId, hud.card, hud.alarm, hud.taunt, hud.focus,
       Math.round(hud.bossHp * 100), hud.bossPhase, hud.power, Math.round(hud.gauge / 2), hud.hack, hud.diff, hud.tally ? 1 : 0, hud.best,
     ].join("|");
     if (!force && sig === this.lastSig && this.lastPhase === s.phase) return;

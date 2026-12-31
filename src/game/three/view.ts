@@ -109,6 +109,8 @@ export class View {
   private quality: number;
   private frames = 0;
   private frameSum = 0;
+  private slowAt: { avg: number; quality: number } | null = null;
+  private settled = false;
   private loader = new THREE.TextureLoader();
   private plates = new Map<number, THREE.Texture>();
   private low: boolean;
@@ -259,17 +261,22 @@ export class View {
 
   /** Step resolution, then bloom, down when the device can't hold ~45 fps. */
   private govern(dt: number) {
-    if (this.quality === 0 || dt > 0.2) return;
+    if (this.low || this.settled || dt > 0.2) return;
     this.frames += 1;
     this.frameSum += dt;
     if (this.frames < 100) return;
     const avg = this.frameSum / this.frames;
     this.frames = 0;
     this.frameSum = 0;
-    if (avg > 1 / 45) {
-      this.quality -= 1;
-      this.resize();
+    if (avg <= 1 / 45 || this.settled) return;
+    if (!this.slowAt) this.slowAt = { avg, quality: this.quality };
+    if (this.quality > 0) this.quality -= 1;
+    else {
+      // Bottomed out. If that bought nothing, the screen is capped (e.g. 30 Hz power saving): give the looks back.
+      this.settled = true;
+      if (avg > this.slowAt.avg * 0.9) this.quality = this.slowAt.quality;
     }
+    this.resize();
   }
 
   /* ----------------------------------------------------------------- particles */
@@ -517,7 +524,7 @@ export class View {
   private drawPlayer(sim: Sim, dt: number, t: number) {
     const p = sim.player;
     const g = this.player.group;
-    const show = sim.phase !== "title" && sim.phase !== "over";
+    const show = sim.phase !== "title" && sim.phase !== "over" && sim.phase !== "win";
     g.visible = show && (sim.inv <= 0 || sim.clearing > 0 || sim.finale > 0 || sim.hack > 0 || Math.floor(t * 14) % 3 !== 0);
     if (dt > 0) {
       const v = (p.x - this.lastX) / (440 * dt);
@@ -541,8 +548,9 @@ export class View {
     if (!show || sim.finale > 0) return;
     // The true hitbox. Always visible, bigger emphasis in focus.
     const hb = sim.focus ? 0.62 : 0.4;
-    this.over.add(x, 1, z, 0, hb, hb, Shape.orb, 0.2, 1.4, 1.8, 0.95, 0);
-    if (sim.focus) this.over.add(x, 1, z, t * 2, 2.5, 2.5, Shape.ring, 0.3, 1.2, 1.5, 0.7, 1, 0.1);
+    // Drawn at bullet height: under the tilt, any other height would show it off its real spot.
+    this.over.add(x, 0.5, z, 0, hb, hb, Shape.orb, 0.2, 1.4, 1.8, 0.95, 0);
+    if (sim.focus) this.over.add(x, 0.5, z, t * 2, 2.5, 2.5, Shape.ring, 0.3, 1.2, 1.5, 0.7, 1, 0.1);
     if (sim.hack > 0) {
       const grow = Math.min(1, (HACK_TIME - sim.hack) * 6) * Math.min(1, sim.hack * 4);
       const s = ((HACK_R * 2) / PX) * grow;

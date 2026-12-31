@@ -199,6 +199,17 @@ export class GameAudio {
     this.loadMusic();
   }
 
+  /** Tab or app hidden: stop the clock, or the loop plays on in the background. */
+  suspend() {
+    const ctx = this.g?.ctx;
+    if (ctx?.state === "running") void ctx.suspend().catch(() => {});
+  }
+
+  /** Back in view. Browsers that insist on a gesture get one from the next tap or key. */
+  resume() {
+    if (this.g) this.unlock();
+  }
+
   setMuted(m: boolean) {
     if (m === this.muted) return;
     this.muted = m;

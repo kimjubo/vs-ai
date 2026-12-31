@@ -84,7 +84,7 @@ export type Boss = {
 
 export type Laser = { alive: boolean; x: number; y: number; w: number; warn: number; warnMax: number; live: number; owner: number };
 export type Pick = { alive: boolean; x: number; y: number; kind: PickKind; life: number };
-export type Tally = { kills: number; total: number; graze: number; noMiss: boolean; bonus: number };
+export type Tally = { kills: number; total: number; graze: number; noMiss: number; bonus: number };
 
 export type Input = { x: number; y: number; focus: boolean };
 
@@ -130,6 +130,7 @@ export class Sim {
   hack = 0;
   banner = "";
   bannerT = 0;
+  bannerId = 0;
   tally: Tally | null = null;
   retried = false;
 
@@ -194,7 +195,10 @@ export class Sim {
     this.extended = this.checkpoint.extended;
     this.power = Math.min(MAX_POWER, Math.max(1, this.checkpoint.stage));
     this.retried = true;
+    const entry = this.checkpoint.score;
     this.begin(this.checkpoint.stage);
+    // Half of the entry score every time, not half of a half.
+    this.checkpoint.score = entry;
     this.emit({ type: "start" });
   }
 
@@ -274,7 +278,7 @@ export class Sim {
   }
 
   tryHack() {
-    if (this.phase !== "play" || this.gauge < 100 || this.hack > 0 || this.finale > 0) return false;
+    if (this.phase !== "play" || this.gauge < 100 || this.hack > 0 || this.finale > 0 || this.clearing > 0) return false;
     this.gauge = 0;
     this.hack = HACK_TIME;
     this.emit({ type: "hack", x: this.player.x, y: this.player.y });
@@ -309,6 +313,7 @@ export class Sim {
   private say(text: string) {
     this.banner = text;
     this.bannerT = 1.25;
+    this.bannerId += 1;
   }
 
   update(dt: number, input: Input) {
@@ -825,12 +830,16 @@ export class Sim {
             this.say(["", "2연장", "3연장", "4연장 + 유도탄", "5연장 + 유도탄"][this.power]);
           } else {
             this.add(2000);
-            this.say("무장 최대 +2000");
+            this.say(`무장 최대 +${Math.round(2000 * this.tune.score)}`);
           }
         } else if (p.kind === "bomb") {
-          if (this.bombs < 6) this.bombs += 1;
-          else this.add(2000);
-          this.say("폭탄 +1");
+          if (this.bombs < 6) {
+            this.bombs += 1;
+            this.say("폭탄 +1");
+          } else {
+            this.add(2000);
+            this.say(`폭탄 최대 +${Math.round(2000 * this.tune.score)}`);
+          }
         } else this.lives = Math.min(6, this.lives + 1);
         this.emit({ type: "pick", x: p.x, y: p.y, kind: p.kind });
       } else if (p.life <= 0 || p.y > H + 30) p.alive = false;
@@ -964,14 +973,16 @@ export class Sim {
     this.add(last ? 60_000 : 12_000 + this.stage * 4000);
     this.clearShots(50);
     for (const e of this.enemies) e.alive = false;
+    const bonus = this.graze * 100 + Math.round((this.kills / Math.max(1, this.spawned)) * 5000) + (this.missed ? 0 : 15_000) + this.bombs * 1000;
     this.tally = {
       kills: this.kills,
       total: Math.max(this.kills, this.spawned),
       graze: this.graze,
-      noMiss: !this.missed,
-      bonus: this.graze * 100 + Math.round((this.kills / Math.max(1, this.spawned)) * 5000) + (this.missed ? 0 : 15_000) + this.bombs * 1000,
+      // Shown as awarded, i.e. after the difficulty factor.
+      noMiss: this.missed ? 0 : Math.round(15_000 * this.tune.score),
+      bonus: Math.round(bonus * this.tune.score),
     };
-    this.add(this.tally.bonus);
+    this.add(bonus);
     this.emit({ type: "bossBoom", x: b.x, y: b.y, form: b.form });
     if (last) {
       this.finale = FINALE_TIME;

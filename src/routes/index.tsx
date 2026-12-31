@@ -47,7 +47,7 @@ export function Home() {
 
   const game = () => gameRef.current;
   const playing = hud.phase === "play" || hud.phase === "pause";
-  const ready = hud.gauge >= 100 && !hud.hack;
+  const ready = hud.gauge >= 100 && !hud.hack && !hud.tally;
   const done = hud.phase === "over" || hud.phase === "win";
 
   const mute = (
@@ -163,7 +163,7 @@ export function Home() {
             )}
             {hud.taunt && <p className="taunt">“{hud.taunt}”</p>}
             {hud.toast && (
-              <p className="toast" key={hud.toast}>
+              <p className="toast" key={hud.toastId}>
                 {hud.toast}
               </p>
             )}
@@ -183,7 +183,7 @@ export function Home() {
                   </div>
                   <div>
                     <dt>무피격</dt>
-                    <dd>{hud.tally.noMiss ? "+15,000" : "실패"}</dd>
+                    <dd>{hud.tally.noMiss ? `+${num(hud.tally.noMiss)}` : "실패"}</dd>
                   </div>
                   <div className="sum">
                     <dt>보너스</dt>
